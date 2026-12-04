@@ -1,0 +1,12 @@
+# Maven
+target/
+.maven-cache/
+
+# VS Code
+.vscode/.classpath
+.vscode/.project
+.vscode/.settings/
+
+# Local server run files
+run/
+logs/
