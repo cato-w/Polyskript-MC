@@ -1,72 +1,108 @@
 # PolySkript JS
 
-A server-side JavaScript scripting mod for Fabric dedicated servers.
+PolySkript JS is a server-side Fabric fork of Skript, adapted to run JavaScript through GraalJS. Server owners can use scripts to customize their server and create player-facing menus with click and close callbacks.
+
+## Compatibility
 
 - Minecraft: 26.3
 - Java: 25
 - Fabric Loader: 0.20.1
-- Fabric API: 0.168.0+26.3
+- Fabric API: 0.169.0+26.3
 - GraalJS: 25.2.4
-- Build: Apache Maven
+- Build tool: Apache Maven 3.9 or newer
 
-## Build
+Install PolySkript JS and Fabric API in the server’s `mods` folder.
 
-Install a full JDK 25 and Apache Maven 3.9+ and make sure `java` and `mvn` are on `PATH`. From this folder run:
+## Project structure
 
-```bat
-build.bat
+Keep the files in these locations in the repository. **Do not move all the Java files or resources into the repository root.** Maven expects this folder structure:
+
+```text
+PolySkript-JS/
+├── config/
+│   └── polyskript.example.json
+├── scripts/
+│   └── javascript/
+│       └── welcome.js
+├── src/
+│   └── main/
+│       ├── java/
+│       │   └── dev/
+│       │       └── polyskript/
+│       │           ├── PolySkript.java
+│       │           ├── config/
+│       │           │   └── PolySkriptConfig.java
+│       │           ├── engine/
+│       │           │   └── ScriptManager.java
+│       │           └── gui/
+│       │               ├── ScriptGui.java
+│       │               ├── ScriptGuiApi.java
+│       │               └── ScriptGuiMenu.java
+│       └── resources/
+│           └── fabric.mod.json
+├── .gitignore
+├── build.bat
+├── LICENSE
+├── pom.xml
+├── prepare-minecraft.ps1
+└── README.md
 ```
 
-The script gets the official Minecraft 26.3 server jar from Mojang's version manifest, extracts its bundled server classes, then runs `mvn package`. The Fabric API, Loader, and GraalJS dependencies are resolved from their Maven repositories. The first build needs internet access. The output is `target/polyskript-js-0.1.0.jar`; put that jar and Fabric API in a Fabric 26.3 server's `mods` folder.
+The Java files belong under `src/main/java/dev/polyskript/`, and `fabric.mod.json` belongs under `src/main/resources/`. If GitHub’s upload page puts files in the repository root, use GitHub Desktop or another Git client to preserve the folders.
 
-This project uses Maven directly and does not require Gradle or Fabric Loom. [Fabric Loom](https://wiki.fabricmc.net/documentation:fabric_loom) is a Gradle plugin, so this Maven build uses the official 26.3 server classes as the Minecraft compile dependency and packages the mod without Loom remapping. This relies on 26.3's official unobfuscated server classes and matching Fabric artifacts. If the Minecraft release changes its server jar layout or mappings, update `prepare-minecraft.ps1` and re-check the build.
+Do not commit generated build output such as `target/` or downloaded Minecraft files in `.maven-cache/`. The built JAR can be distributed separately from the source repository.
+
+## Building from source
+
+Building the mod requires a full JDK 25 and Apache Maven 3.9 or newer. Make sure `java` and `mvn` are on your `PATH`. From the project folder, run:
+
+```powershell
+.\build.bat
+```
+
+The build script prepares the official Minecraft 26.3 server classes and runs Maven packaging. The first build needs an internet connection to download Minecraft files and dependencies. The finished mod JAR is created at:
+
+```text
+target/polyskript-js-0.1.0.jar
+```
+
+To install the mod, place that JAR and the matching Fabric API JAR in a Fabric 26.3 server’s `mods` folder.
+
+This project uses Maven directly; it does not use Gradle or Fabric Loom. The build uses Minecraft’s official 26.3 server classes as its compile dependency. If Minecraft changes its server JAR layout or mappings in a later release, `prepare-minecraft.ps1` and the build should be checked again.
 
 ## Scripts
 
-Scripts go in `scripts/javascript/` and are loaded alphabetically when the server finishes starting. The first launch creates the directory.
+Place JavaScript files in `scripts/javascript/`. PolySkript JS loads them alphabetically when the server finishes starting. The first launch creates the scripts directory.
 
 ```js
 console.log("PolySkript JS is ready.");
 ```
 
-### Player-facing GUI
+## Player-facing menus
 
-Register a menu from a script, then players can open it with `/psgui welcome`:
+Scripts can register menus with `gui.register`. When commands are enabled, players can open a registered menu with `/psgui <id>`.
 
-```js
-const registered = gui.register(
-  "welcome",
-  "Welcome menu",
-  3,
-  [
-    { slot: 11, item: "minecraft:emerald", count: 1, name: "A shiny hello" },
-    { slot: 15, item: "minecraft:book", count: 1, name: "About this server" }
-  ],
-  (playerName, slot, button, action) => {
-    console.log(`${playerName} clicked menu slot ${slot} (${action}, button ${button})`);
-  },
-  (playerName) => console.log(`${playerName} closed the menu`)
-);
+A menu can have 1 to 6 rows. Item slots start at 0, must be unique, and must fit inside the menu. Item IDs use the `namespace:path` format; item counts must be from 1 to 64. Titles and item labels are plain text and can be up to 64 characters.
 
-if (!registered) console.warn("The GUI definition was invalid or its id was already used.");
-```
+The click callback receives `(playerName, slot, button, action)`. The optional close callback receives `(playerName)`. Menu items are display-only: clicking them does not take or move them. Callbacks run on the server thread.
 
-Rows must be 1 to 6. Slot indices start at 0 and must be unique and within the menu. Item ids use `namespace:path`; counts are 1 to 64. Titles and item labels are plain text, up to 64 characters. `onClick` receives `(playerName, slot, button, action)`; `onClose` receives `(playerName)`. Clicked menu items stay in the menu. `/psgui` requires `allowCommands`; GUI registration requires `allowMinecraftApi`.
-
-GUI registration returns `false` for malformed definitions or duplicate ids. Ids use letters, digits, `_`, and `-` and are at most 32 characters. The command opens a GUI registered by any loaded script.
+GUI registration requires `allowMinecraftApi`. The `/psgui` command requires `allowCommands`. Registration returns `false` for invalid definitions or duplicate IDs. IDs can contain letters, numbers, underscores, and hyphens, and can be up to 32 characters long.
 
 ## Configuration
 
-On first launch, PolySkript creates `config/polyskript.json`. An example is in `config/polyskript.example.json`.
+On first launch, PolySkript JS creates `config/polyskript.json`. An example configuration is included at `config/polyskript.example.json`.
 
-`allowMinecraftApi` controls whether scripts receive the `gui` bridge. `allowCommands` controls registration of `/psgui`. Other legacy options remain for compatibility; scheduling, custom commands, reloads, and execution-time limits are not implemented. In particular, `maxScriptExecutionMillis` is not an enforced timeout. A script with an infinite loop can still stall the server.
+- `allowMinecraftApi` controls whether scripts receive the `gui` API.
+- `allowCommands` controls whether `/psgui` is registered.
+
+Some legacy configuration options remain for compatibility. Scheduling, custom commands, script reloads, and enforced execution-time limits are not implemented.
 
 ## Security notes
 
-Scripts get no Java class lookup, file access, native access, or thread creation. The GUI bridge exposes only validated plain values and callbacks; it does not give scripts Minecraft objects or unrestricted Java access. Menu item slots are display-only, and callbacks run on the server thread.
+Scripts do not receive Java class lookup, file access, native access, or thread creation through the scripting interface. The GUI API accepts validated values and does not expose Minecraft objects to scripts.
 
-The sandbox does not make untrusted scripts safe: scripts run with server-side CPU access and have no enforced execution timeout. Only install scripts you trust.
+Scripts still run on the server and do not have an enforced execution timeout. An infinite loop can stall the server, so only install scripts you trust.
 
 ## License
 
-GPL-3.0-only. See `LICENSE`.
+GPL-3.0-only. See [`LICENSE`](LICENSE).
